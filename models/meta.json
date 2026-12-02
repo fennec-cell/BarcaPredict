@@ -1,0 +1,28 @@
+{
+    "model_name": "Logistic Regression",
+    "best_params": {
+        "logisticregression__C": 0.01
+    },
+    "features": [
+        "elo_diff",
+        "h_elo",
+        "a_elo",
+        "h_form",
+        "a_form",
+        "h_gd",
+        "a_gd"
+    ],
+    "classes": [
+        "A",
+        "D",
+        "H"
+    ],
+    "training_date": "2026-12-02",
+    "training_matches": 3800,
+    "sklearn_version": "1.9.1",
+    "validation_metrics": {
+        "accuracy": 0.5342105263157895,
+        "macro_f1": 0.39872772470811685,
+        "log_loss": 0.9591174728010436
+    }
+}
