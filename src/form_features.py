@@ -27,7 +27,65 @@ def add_form(df, n=5):
     df["form_diff"] = (df["h_form"] - df["a_form"]).fillna(0)
     df["gd_diff"] = (df["h_gd"] - df["a_gd"]).fillna(0)
     return df.drop(columns="mid")
+def add_goal_features(df, n=5):
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values(
+        "date", kind="stable"
+    ).reset_index(drop=True)
 
+    df["mid"] = df.index
+
+    home = pd.DataFrame({
+        "mid": df["mid"],
+        "team": df["home"],
+        "gf": df["home_goals"],
+        "ga": df["away_goals"]
+    })
+
+    away = pd.DataFrame({
+        "mid": df["mid"],
+        "team": df["away"],
+        "gf": df["away_goals"],
+        "ga": df["home_goals"]
+    })
+
+    long = pd.concat(
+        [home, away]
+    ).sort_values("mid")
+
+    g = long.groupby("team")
+
+    for col in ["gf", "ga"]:
+        long[col + "5"] = g[col].transform(
+            lambda s: s.shift(1).rolling(
+                n, min_periods=3
+            ).mean()
+        )
+
+    f = long[["mid", "team", "gf5", "ga5"]]
+
+    df = df.merge(
+        f.rename(columns={
+            "team": "home",
+            "gf5": "gf5_home",
+            "ga5": "ga5_home"
+        }),
+        on=["mid", "home"],
+        how="left"
+    )
+
+    df = df.merge(
+        f.rename(columns={
+            "team": "away",
+            "gf5": "gf5_away",
+            "ga5": "ga5_away"
+        }),
+        on=["mid", "away"],
+        how="left"
+    )
+
+    return df.drop(columns="mid")
 if __name__ == "__main__":
     df = pd.read_csv("data/processed/matches_elo.csv")
     out = add_form(df)

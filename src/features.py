@@ -7,7 +7,7 @@
 import pandas as pd
 
 from elo_features import build_elo_features
-from form_features import add_form
+from form_features import add_form, add_goal_features
 
 SRC = "data/processed/matches_clean.csv"
 OUT = "data/processed/matches_features.csv"
@@ -16,7 +16,11 @@ REQUIRED = ["date", "home", "away", "home_goals", "away_goals", "result"]
 # признаки, на которых обучается модель (см. FEATS в predict.py): пропусков быть не должно
 MODEL_FEATURES = ["elo_diff", "form_diff", "gd_diff", "h_elo", "a_elo"]
 # эти колонки пустые у первых трёх матчей каждой команды (так и задумано)
-MAY_BE_EMPTY = ["h_form", "a_form", "h_gd", "a_gd"]
+MAY_BE_EMPTY = [
+    "h_form", "a_form", "h_gd", "a_gd",
+    "gf5_home", "ga5_home",
+    "gf5_away", "ga5_away"
+]
 
 
 def build_features(matches):
@@ -24,7 +28,7 @@ def build_features(matches):
     missing = [c for c in REQUIRED if c not in matches.columns]
     if missing:
         raise ValueError(f"В таблице нет колонок: {missing}")
-    return add_form(build_elo_features(matches))
+    return add_goal_features(add_form(build_elo_features(matches)))
 
 
 def check_features(features, n_rows):

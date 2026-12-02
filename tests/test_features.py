@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from elo_features import build_elo_features
-from form_features import add_form
+from form_features import add_form, add_goal_features
 
 
 def fake_matches(n=200, seed=0):
@@ -105,7 +105,7 @@ def test_build_features_equals_two_steps():
     from features import build_features, check_features
     m = fake_matches()
     out = build_features(m)
-    expected = add_form(build_elo_features(m))
+    expected = add_goal_features(add_form(build_elo_features(m)))
     pd.testing.assert_frame_equal(out, expected)
     # пропусков нет в признаках модели, форма пустая только у первых матчей команд
     empty = check_features(out, n_rows=len(m))
@@ -117,3 +117,55 @@ def test_build_features_needs_columns():
     from features import build_features
     with pytest.raises(ValueError):
         build_features(fake_matches().drop(columns=["home_goals"]))
+
+
+def test_goal_features_no_leak():
+    cols = [
+        "gf5_home",
+        "ga5_home",
+        "gf5_away",
+        "ga5_away"
+    ]
+
+    m = fake_matches()
+    m2 = change_result(m, 100)
+
+    a = add_goal_features(m)
+    b = add_goal_features(m2)
+
+    assert np.allclose(
+        a.loc[:100, cols].values,
+        b.loc[:100, cols].values,
+        equal_nan=True
+    )
+
+    assert not np.allclose(
+        a.loc[101:, cols].values,
+        b.loc[101:, cols].values,
+        equal_nan=True
+    )
+
+def test_goal_features_values():
+    m = fake_matches()
+    out = add_goal_features(m)
+
+    for side in ["home", "away"]:
+        gf = out[f"gf5_{side}"]
+        ga = out[f"ga5_{side}"]
+
+        assert (gf.dropna() >= 0).all()
+        assert (ga.dropna() >= 0).all()
+
+    out = add_goal_features(add_form(m))
+
+    assert np.allclose(
+        out["gf5_home"] - out["ga5_home"],
+        out["h_gd"],
+        equal_nan=True
+    )
+
+    assert np.allclose(
+        out["gf5_away"] - out["ga5_away"],
+        out["a_gd"],
+        equal_nan=True
+    )
