@@ -7,6 +7,15 @@ from sklearn.metrics import (
 SEASON_COL = "season"
 TARGET_COL = "result"
 CLASSES = ["A", "D", "H"]  # по алфавиту, как у sklearn
+FEATURES = [
+    "elo_diff",
+    "h_elo",
+    "a_elo",
+    "h_form",
+    "a_form",
+    "h_gd",
+    "a_gd"
+]
 
 # Подставь по факту: что выведет sorted(df["season"].unique())
 TRAIN_SEASONS = [1415, 1516, 1617, 1718, 1819,
