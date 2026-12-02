@@ -86,6 +86,57 @@ def add_goal_features(df, n=5):
     )
 
     return df.drop(columns="mid")
+def add_venue_features(df, n=5):
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values(
+        "date", kind="stable"
+    ).reset_index(drop=True)
+
+    home_pts = df["result"].map(
+        {"H": 3, "D": 1, "A": 0}
+    )
+
+    away_pts = df["result"].map(
+        {"H": 0, "D": 1, "A": 3}
+    )
+
+    home_gd = df["home_goals"] - df["away_goals"]
+    away_gd = df["away_goals"] - df["home_goals"]
+
+    df["home_form5"] = home_pts.groupby(
+        df["home"]
+    ).transform(
+        lambda s: s.shift(1).rolling(
+            n, min_periods=3
+        ).mean()
+    )
+
+    df["away_form5"] = away_pts.groupby(
+        df["away"]
+    ).transform(
+        lambda s: s.shift(1).rolling(
+            n, min_periods=3
+        ).mean()
+    )
+
+    df["home_gd5"] = home_gd.groupby(
+        df["home"]
+    ).transform(
+        lambda s: s.shift(1).rolling(
+            n, min_periods=3
+        ).mean()
+    )
+
+    df["away_gd5"] = away_gd.groupby(
+        df["away"]
+    ).transform(
+        lambda s: s.shift(1).rolling(
+            n, min_periods=3
+        ).mean()
+    )
+
+    return df
 if __name__ == "__main__":
     df = pd.read_csv("data/processed/matches_elo.csv")
     out = add_form(df)
