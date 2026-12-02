@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 from elo_features import build_elo_features
-from form_features import add_form, add_goal_features
+from form_features import add_form, add_goal_features, add_venue_features
 
 
 def fake_matches(n=200, seed=0):
@@ -169,3 +169,97 @@ def test_goal_features_values():
         out["a_gd"],
         equal_nan=True
     )
+
+def test_venue_features_values():
+    import pandas as pd
+    import numpy as np
+    from src.form_features import add_venue_features
+
+    df = pd.DataFrame({
+        "date": pd.date_range("2024-01-01", periods=4),
+        "home": ["Barcelona"] * 4,
+        "away": ["Real Madrid"] * 4,
+        "home_goals": [2, 1, 0, 3],
+        "away_goals": [0, 1, 1, 0],
+        "result": ["H", "D", "A", "H"],
+    })
+
+    out = add_venue_features(df)
+
+    cols = [
+        "home_form5",
+        "away_form5",
+        "home_gd5",
+        "away_gd5",
+    ]
+
+    assert out.loc[:2, cols].isna().all().all()
+
+    assert np.isclose(out.loc[3, "home_form5"], 4 / 3)
+    assert np.isclose(out.loc[3, "away_form5"], 4 / 3)
+    assert np.isclose(out.loc[3, "home_gd5"], 1 / 3)
+    assert np.isclose(out.loc[3, "away_gd5"], -1 / 3)
+
+def test_venue_features_no_leak():
+    import pandas as pd
+    import numpy as np
+    from src.form_features import add_venue_features
+
+    df = pd.DataFrame({
+        "date": pd.date_range("2024-01-01", periods=8),
+        "home": ["Barcelona"] * 8,
+        "away": ["Real Madrid"] * 8,
+        "home_goals": [2] * 8,
+        "away_goals": [0] * 8,
+        "result": ["H"] * 8,
+    })
+
+    a = add_venue_features(df)
+
+    changed = df.copy()
+    changed.loc[4, "home_goals"] = 0
+    changed.loc[4, "away_goals"] = 5
+    changed.loc[4, "result"] = "A"
+
+    b = add_venue_features(changed)
+
+    cols = [
+        "home_form5",
+        "away_form5",
+        "home_gd5",
+        "away_gd5",
+    ]
+
+    assert np.allclose(
+        a.loc[:4, cols].values,
+        b.loc[:4, cols].values,
+        equal_nan=True
+    )
+
+    assert not np.allclose(
+        a.loc[5:, cols].values,
+        b.loc[5:, cols].values,
+        equal_nan=True
+    )
+
+def test_venue_features_separate():
+    import pandas as pd
+    import numpy as np
+    from src.form_features import add_venue_features
+
+    df = pd.DataFrame({
+        "date": pd.date_range("2024-01-01", periods=7),
+        "home": ["A", "B", "A", "B", "A", "B", "A"],
+        "away": ["B", "A", "B", "A", "B", "A", "B"],
+        "home_goals": [2] * 7,
+        "away_goals": [0] * 7,
+        "result": ["H"] * 7,
+    })
+
+    out = add_venue_features(df)
+
+    assert np.isclose(out.loc[6, "home_form5"], 3)
+    assert np.isclose(out.loc[6, "away_form5"], 0)
+    assert np.isclose(out.loc[6, "home_gd5"], 2)
+    assert np.isclose(out.loc[6, "away_gd5"], -2)
+
