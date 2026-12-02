@@ -1,0 +1,13 @@
+{
+    "Logistic Regression": {
+        "logisticregression__C": 0.01
+    },
+    "Random Forest": {
+        "randomforestclassifier__max_depth": 4,
+        "randomforestclassifier__min_samples_leaf": 5
+    },
+    "HistGradientBoosting": {
+        "learning_rate": 0.03,
+        "max_depth": 2
+    }
+}
