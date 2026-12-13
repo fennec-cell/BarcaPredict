@@ -27,6 +27,14 @@ def match_outcome(row) -> str:
     return "W" if row["result"] == "A" else ("D" if row["result"] == "D" else "L")
 
 
+def format_season(value) -> str:
+    """Преобразует код сезона 2223 в читаемый вид 2022/23."""
+    season = str(value).strip()
+    if len(season) == 4 and season.isdigit():
+        return f"20{season[:2]}/{season[2:]}"
+    return season
+
+
 barca["outcome"] = barca.apply(match_outcome, axis=1)
 
 wins = int((barca["outcome"] == "W").sum())
@@ -41,13 +49,14 @@ col4.metric("Поражения", losses)
 
 st.markdown("### Победы по сезонам")
 wins_by_season = (
-    barca.groupby("season")["outcome"].apply(lambda series: int((series == "W").sum()))
+    barca.groupby("season")["outcome"]
+    .apply(lambda series: int((series == "W").sum()))
 )
-wins_by_season.index = wins_by_season.index.astype(str)
-st.bar_chart(wins_by_season, y_label="Победы")
+wins_by_season.index = [format_season(value) for value in wins_by_season.index]
+st.bar_chart(wins_by_season, y_label="Победы", x_label="Сезон")
 
 st.markdown("### Последние 10 матчей")
-recent = barca.sort_values("date").tail(10).copy()
+recent = barca.sort_values("date").tail(10).sort_values("date", ascending=False).copy()
 recent["Матч"] = recent["home"] + " — " + recent["away"]
 recent["Счёт"] = (
     recent["home_goals"].astype(int).astype(str)
@@ -55,5 +64,13 @@ recent["Счёт"] = (
     + recent["away_goals"].astype(int).astype(str)
 )
 recent["Итог"] = recent["outcome"].map({"W": "Победа", "D": "Ничья", "L": "Поражение"})
-table = recent[["date", "Матч", "Счёт", "Итог"]].rename(columns={"date": "Дата"})
-st.dataframe(table, use_container_width=True, hide_index=True)
+recent["Дата"] = pd.to_datetime(recent["date"]).dt.strftime("%d.%m.%Y")
+
+# Карточки вместо широкой таблицы: лучше читаются на телефонах.
+for _, match in recent.iterrows():
+    with st.container(border=True):
+        st.caption(match["Дата"])
+        st.markdown(f"**{match['Матч']}**")
+        left, right = st.columns([1, 1])
+        left.metric("Счёт", match["Счёт"])
+        right.metric("Итог", match["Итог"])
