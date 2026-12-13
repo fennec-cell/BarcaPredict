@@ -139,6 +139,7 @@ BarcaPredict/
 ## Документы проекта
 
 - [Метрики и сравнение моделей](docs/metrics.md)
+- [Подробный отчёт по моделям](docs/models_report.md)
 - [Анализ ошибок](docs/error_analysis.md)
 - [Программа и методика испытаний](docs/testing_methodology.md)
 - [Структура итогового отчёта](docs/report_outline.md)
