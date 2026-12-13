@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+# BarcaPredict generated files and Streamlit secrets
+.streamlit/secrets.toml
+data/processed/matches_elo.csv
+data/processed/matches_features.csv
