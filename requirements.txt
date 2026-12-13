@@ -5,3 +5,4 @@ matplotlib
 seaborn
 streamlit
 joblib==1.6.0
+pytest
