@@ -1,72 +1,73 @@
-"""Общие утилиты BarcaPredict: загрузка модели, данные и прогноз.
-
-Работает с абсолютными путями относительно корня репозитория, поэтому
-приложению не важен текущий рабочий каталог при запуске.
-"""
+"""Общие утилиты BarcaPredict для итоговой семипризнаковой модели."""
 from pathlib import Path
-
+import sys
+import json
 import joblib
 import pandas as pd
 import streamlit as st
 
-APP_DIR = Path(__file__).resolve().parent
-REPO_ROOT = APP_DIR.parent
-MODEL_PATH = REPO_ROOT / "models" / "barca_model.joblib"
-MATCHES_PATH = REPO_ROOT / "data" / "processed" / "matches_clean.csv"
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from elo_features import build_elo_features
+from team_state import team_state, make_row
 
-# Порядок признаков ДОЛЖЕН совпадать с обучением (src/predict.py).
-FEATURES = ["elo_diff", "form_diff", "gd_diff", "h_elo", "a_elo"]
+MODEL_PATH = ROOT / "models" / "best_model.joblib"
+MATCHES_PATH = ROOT / "data" / "processed" / "matches_clean.csv"
+META_PATH = ROOT / "models" / "meta.json"
+FEATURES_PATH = ROOT / "models" / "feature_columns.json"
 CLASS_LABELS = {"H": "Победа хозяев", "D": "Ничья", "A": "Победа гостей"}
 
+@st.cache_data(show_spinner=False)
+def load_metadata():
+    meta = json.loads(META_PATH.read_text(encoding="utf-8"))
+    features = json.loads(FEATURES_PATH.read_text(encoding="utf-8"))
+    if features != meta["features"] or len(features) != 7:
+        raise ValueError("Список признаков модели не совпадает с метаданными")
+    return meta
 
 @st.cache_resource(show_spinner=False)
-def load_bundle():
-    """Загрузить обученную модель и состояние команд (кэшируется)."""
+def load_model():
     if not MODEL_PATH.exists():
-        return None
-    return joblib.load(MODEL_PATH)
+        raise FileNotFoundError(f"Не найдена модель: {MODEL_PATH}")
+    model = joblib.load(MODEL_PATH)
+    meta = load_metadata()
+    if list(model.classes_) != meta["classes"]:
+        raise ValueError("Классы модели не совпадают с meta.json")
+    if list(getattr(model, "feature_names_in_", meta["features"])) != meta["features"]:
+        raise ValueError("Признаки модели не совпадают с feature_columns.json")
+    if getattr(model, "n_features_in_", 7) != 7:
+        raise ValueError("Ожидалось ровно семь признаков")
+    return model
 
-
-def model_available() -> bool:
-    """Есть ли файл обученной модели."""
-    return MODEL_PATH.exists()
-
-
-def get_teams() -> list[str]:
-    """Отсортированный список команд из состояния модели."""
-    bundle = load_bundle()
-    if not bundle:
-        return []
-    return sorted(bundle["state"].keys())
-
-
-def predict_proba(home: str, away: str) -> dict[str, float]:
-    """Вероятности исходов H/D/A для пары команд."""
-    bundle = load_bundle()
-    if not bundle:
-        raise FileNotFoundError(f"Модель не найдена: {MODEL_PATH}")
-
-    model = bundle["model"]
-    state = bundle["state"]
-    h, a = state[home], state[away]
-
-    row = pd.DataFrame([
-        {
-            "elo_diff": h["elo"] - a["elo"],
-            "form_diff": h["form"] - a["form"],
-            "gd_diff": h["gd"] - a["gd"],
-            "h_elo": h["elo"],
-            "a_elo": a["elo"],
-        }
-    ])[FEATURES]
-
-    proba = model.predict_proba(row)[0]
-    return {cls: float(p) for cls, p in zip(model.classes_, proba)}
-
+def model_available():
+    return MODEL_PATH.exists() and META_PATH.exists() and FEATURES_PATH.exists()
 
 @st.cache_data(show_spinner=False)
-def load_matches() -> pd.DataFrame:
-    """Загрузить очищенные матчи (кэшируется)."""
-    if not MATCHES_PATH.exists():
-        return pd.DataFrame()
+def load_matches():
     return pd.read_csv(MATCHES_PATH, parse_dates=["date"])
+
+@st.cache_data(show_spinner="Подготовка статистики команд...")
+def load_state():
+    matches = load_matches()
+    elo_matches = build_elo_features(matches)
+    return team_state(elo_matches)
+
+def get_teams():
+    return sorted(load_state())
+
+def predict_proba(home, away):
+    if home == away:
+        raise ValueError("Выберите разные команды")
+    model = load_model()
+    meta = load_metadata()
+    row = make_row(home, away, load_state())
+    row = row[meta["features"]]
+    probabilities = model.predict_proba(row)[0]
+    result = {str(label): float(probability) for label, probability in zip(model.classes_, probabilities)}
+    if set(result) != {"H", "D", "A"}:
+        raise ValueError("Модель вернула неожиданный набор классов")
+    if not all(0 <= value <= 1 for value in result.values()):
+        raise ValueError("Модель вернула некорректные вероятности")
+    if abs(sum(result.values()) - 1.0) > 1e-6:
+        raise ValueError("Сумма вероятностей отличается от 100%")
+    return result
