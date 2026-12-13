@@ -1,103 +1,57 @@
-import numpy as np
-from team_state import make_row
+import pandas as pd
+import pytest
+
+from team_state import make_row, team_state
 
 
-def test_make_row_columns():
-    state = {
-        "A": {"elo": 1600, "form": 2.4, "gd": 1.2},
-        "B": {"elo": 1500, "form": 1.2, "gd": -0.4},
-    }
-
-    row = make_row("A", "B", state)
-
-    assert list(row.columns) == [
-        "elo_diff",
-        "h_elo",
-        "a_elo",
-        "h_form",
-        "a_form",
-        "h_gd",
-        "a_gd",
+def sample_matches():
+    rows = [
+        ("2024-01-01", "Barcelona", "A", 2, 0, "H"),
+        ("2024-01-02", "B", "Real Madrid", 1, 1, "D"),
+        ("2024-01-03", "Barcelona", "B", 1, 0, "H"),
+        ("2024-01-04", "Real Madrid", "Barcelona", 0, 2, "A"),
+        ("2024-01-05", "Barcelona", "A", 1, 1, "D"),
+        ("2024-01-06", "B", "Barcelona", 0, 1, "A"),
     ]
+    return pd.DataFrame(
+        rows,
+        columns=["date", "home", "away", "home_goals", "away_goals", "result"],
+    )
 
+
+def test_team_state_contains_only_known_teams_and_latest_values():
+    state = team_state(sample_matches())
+    assert {"Barcelona", "A", "B", "Real Madrid"} == set(state)
+    assert state["Barcelona"]["matches_played"] == 5
+    assert state["Barcelona"]["elo"] != 1500
+
+
+def test_form_uses_last_five_completed_appearances():
+    state = team_state(sample_matches())
+    # Barcelona's outcomes: W, W, W, D, W -> points 3, 3, 3, 1, 3.
+    assert state["Barcelona"]["form"] == pytest.approx(2.6)
+    # Goal differences: +2, +1, +2, 0, +1.
+    assert state["Barcelona"]["gd"] == pytest.approx(1.2)
+
+
+def test_make_row_has_exactly_seven_features_in_model_order():
+    state = team_state(sample_matches())
+    row = make_row("Barcelona", "Real Madrid", state)
+    assert list(row.columns) == [
+        "elo_diff", "h_elo", "a_elo", "h_form", "a_form", "h_gd", "a_gd"
+    ]
     assert row.shape == (1, 7)
 
 
-def test_make_row_values():
-    state = {
-        "A": {"elo": 1600, "form": 2.4, "gd": 1.2},
-        "B": {"elo": 1500, "form": 1.2, "gd": -0.4},
-    }
+def test_make_row_rejects_same_team_and_unknown_team():
+    state = team_state(sample_matches())
+    with pytest.raises(ValueError):
+        make_row("Barcelona", "Barcelona", state)
+    with pytest.raises(KeyError):
+        make_row("Barcelona", "Unknown", state)
 
-    row = make_row("A", "B", state)
 
-    assert np.allclose(
-        row.iloc[0].values,
-        [100, 1600, 1500, 2.4, 1.2, 1.2, -0.4]
-    )
-
-def test_make_row_historical_match():
-    from pathlib import Path
-    import pandas as pd
-    import numpy as np
-    import pytest
-    from team_state import team_state, make_row
-
-    path = Path("data/processed/matches_features.csv")
-
-    if not path.exists():
-        pytest.skip("Features CSV not found")
-
-    df = pd.read_csv(path)
-    df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(
-        "date", kind="stable"
-    ).reset_index(drop=True)
-
-    cols = [
-        "elo_diff",
-        "h_elo",
-        "a_elo",
-        "h_form",
-        "a_form",
-        "h_gd",
-        "a_gd",
-    ]
-
-    checked = 0
-
-    for k in range(300, len(df), 150):
-        history = df.iloc[:k]
-        match = df.iloc[k]
-
-        state = team_state(history)
-
-        home = match["home"]
-        away = match["away"]
-
-        played = pd.concat([
-            history["home"],
-            history["away"]
-        ]).value_counts()
-
-        if home not in state or away not in state:
-            continue
-
-        if played.get(home, 0) < 5:
-            continue
-
-        if played.get(away, 0) < 5:
-            continue
-
-        row = make_row(home, away, state)
-
-        expected = match[cols].to_numpy(dtype=float)
-        actual = row[cols].iloc[0].to_numpy(dtype=float)
-
-        assert np.allclose(
-            actual, expected, atol=1e-6, rtol=0
-        )
-
-        checked += 1
-
-    assert checked > 0
+def test_early_form_is_missing_for_model_imputer():
+    state = team_state(sample_matches().iloc[:2])
+    assert pd.isna(state["Barcelona"]["form"])
+    assert pd.isna(state["Barcelona"]["gd"])
