@@ -1,0 +1,50 @@
+name: tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run unit and integration tests
+        run: python -m pytest -q
+      - name: Evaluate frozen model on held-out seasons
+        run: python src/evaluate_final_model.py
+      - name: Smoke-test Streamlit startup
+        run: |
+          streamlit run app/app.py --server.headless true --server.port 8501 > /tmp/streamlit.log 2>&1 &
+          APP_PID=$!
+          for attempt in $(seq 1 30); do
+            if grep -q "Local URL:" /tmp/streamlit.log; then
+              cat /tmp/streamlit.log
+              kill "$APP_PID"
+              wait "$APP_PID" || true
+              exit 0
+            fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              cat /tmp/streamlit.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat /tmp/streamlit.log
+          kill "$APP_PID" || true
+          exit 1
