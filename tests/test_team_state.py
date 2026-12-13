@@ -22,16 +22,16 @@ def sample_matches():
 def test_team_state_contains_only_known_teams_and_latest_values():
     state = team_state(sample_matches())
     assert {"Barcelona", "A", "B", "Real Madrid"} == set(state)
-    assert state["Barcelona"]["matches_played"] == 4
+    assert state["Barcelona"]["matches_played"] == 5
     assert state["Barcelona"]["elo"] != 1500
 
 
 def test_form_uses_last_five_completed_appearances():
     state = team_state(sample_matches())
-    # Barcelona's completed outcomes: W, W, L, W -> points 3, 3, 0, 3.
-    assert state["Barcelona"]["form"] == pytest.approx(2.25)
-    # Goal differences: +2, +1, -2, +1.
-    assert state["Barcelona"]["gd"] == pytest.approx(0.5)
+    # Barcelona's outcomes: W, W, W, D, W -> points 3, 3, 3, 1, 3.
+    assert state["Barcelona"]["form"] == pytest.approx(2.6)
+    # Goal differences: +2, +1, +2, 0, +1.
+    assert state["Barcelona"]["gd"] == pytest.approx(1.2)
 
 
 def test_make_row_has_exactly_seven_features_in_model_order():
