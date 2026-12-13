@@ -4,6 +4,7 @@ from pathlib import Path
 # Добавляем каталог app/ в путь, чтобы импортировать model_utils из любой страницы.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import pandas as pd
 import streamlit as st
 
 from model_utils import CLASS_LABELS, get_teams, model_available, predict_proba
@@ -13,14 +14,15 @@ st.write("Выберите хозяев и гостей — модель оце�
 
 if not model_available():
     st.error(
-        "Модель не найдена. Обучите её один раз командой:\n\n"
-        "```\npy src/predict.py\n```"
+        "Не найдена итоговая модель или её метаданные. "
+        "Проверьте наличие models/best_model.joblib, models/meta.json "
+        "и models/feature_columns.json."
     )
     st.stop()
 
 teams = get_teams()
 if not teams:
-    st.error("Не удалось загрузить список команд из модели.")
+    st.error("Не удалось загрузить список команд из истории матчей.")
     st.stop()
 
 default_home = "Barcelona" if "Barcelona" in teams else teams[0]
@@ -35,24 +37,35 @@ with col_away:
 if home == away:
     st.warning("Хозяева и гости не могут быть одной командой. Выберите разные команды.")
 elif st.button("Спрогнозировать", type="primary", use_container_width=True):
-    result = predict_proba(home, away)
+    try:
+        result = predict_proba(home, away)
+    except (ValueError, KeyError, FileNotFoundError) as error:
+        st.error(f"Не удалось построить прогноз: {error}")
+        st.stop()
 
     st.markdown(f"### {home} — {away}")
     order = ["H", "D", "A"]
-    columns = st.columns(3)
-    for col, cls in zip(columns, order):
-        prob = result.get(cls, 0.0)
-        with col:
-            st.metric(CLASS_LABELS[cls], f"{prob:.1%}")
-            st.progress(min(max(prob, 0.0), 1.0))
+    labels = [CLASS_LABELS[key] for key in order]
+    values = [result[key] for key in order]
 
-    best = max(order, key=lambda key: result.get(key, 0.0))
+    # Числовая таблица и диаграмма позволяют сравнить все три исхода.
+    probability_table = pd.DataFrame({
+        "Исход": labels,
+        "Вероятность": [f"{value:.1%}" for value in values],
+    })
+    st.dataframe(probability_table, hide_index=True, use_container_width=True)
+
+    st.markdown("#### Вероятности исходов")
+    chart = pd.DataFrame({"Вероятность": values}, index=labels)
+    st.bar_chart(chart, y="Вероятность", use_container_width=True)
+
+    best = max(order, key=lambda key: result[key])
     st.success(f"Наиболее вероятный исход: {CLASS_LABELS[best]} ({result[best]:.1%})")
     st.caption("Учебная модель, не предназначена для ставок.")
 
 with st.expander("Как это работает?"):
     st.write(
         "Модель (логистическая регрессия) учитывает рейтинг Elo команд, форму за "
-        "последние 5 матчей и разницу забитых/пропущенных мячей. Вероятности "
-        "нормированы: их сумма всегда равна 100%."
+        "последние 5 матчей и среднюю разницу забитых и пропущенных мячей. "
+        "Вероятности трёх исходов нормированы: их сумма равна 100%."
     )
